@@ -1,0 +1,154 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  EDITOR
+  VIEWER
+}
+
+enum HttpMethod {
+  GET
+  POST
+  PUT
+  PATCH
+  DELETE
+  OPTIONS
+  HEAD
+}
+
+model User {
+  id            String    @id @default(uuid())
+  email         String    @unique
+  displayName   String?
+  avatarUrl     String?
+  authProvider  String    @default("github")
+  authId        String
+  passwordHash  String?
+  role          UserRole  @default(VIEWER)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  memberships   ProjectMember[]
+  comments      Comment[]
+  sessions      Session[]
+
+  @@map("users")
+}
+
+model Project {
+  id          String    @id @default(uuid())
+  name        String
+  description String?
+  slug        String    @unique
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  versions    Version[]
+  members     ProjectMember[]
+
+  @@map("projects")
+}
+
+model ProjectMember {
+  projectId  String
+  userId     String
+  role       UserRole  @default(VIEWER)
+  createdAt  DateTime  @default(now())
+
+  project    Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([projectId, userId])
+  @@map("project_members")
+}
+
+model Version {
+  id          String    @id @default(uuid())
+  projectId   String
+  version     String
+  spec        Json
+  commitSha   String?
+  publishedAt DateTime  @default(now())
+  createdAt   DateTime  @default(now())
+
+  project     Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  endpoints   Endpoint[]
+  comments    Comment[]
+
+  @@unique([projectId, version])
+  @@map("versions")
+}
+
+model Endpoint {
+  id           String    @id @default(uuid())
+  versionId    String
+  method       String
+  path         String
+  summary      String?
+  description  String?
+  operationId  String?   @unique
+  parameters   Json?
+  requestBody  Json?
+  responses    Json?
+  tags         String[]
+  deprecated   Boolean   @default(false)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  version      Version   @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  comments     Comment[]
+
+  @@index([versionId])
+  @@map("endpoints")
+}
+
+model Comment {
+  id          String    @id @default(uuid())
+  versionId   String?
+  endpointId  String?
+  userId      String
+  content     String
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  version     Version?  @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  endpoint    Endpoint? @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([versionId])
+  @@index([endpointId])
+  @@map("comments")
+}
+
+model Session {
+  id          String    @id @default(uuid())
+  userId      String
+  token       String    @unique
+  expiresAt   DateTime
+  createdAt   DateTime  @default(now())
+
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+model Webhook {
+  id          String    @id @default(uuid())
+  projectId   String
+  url         String
+  events      String[]
+  secret      String?
+  active      Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@map("webhooks")
+}

@@ -1,0 +1,78 @@
+name: Docunest API Documentation
+description: Automatically extract API definitions and publish documentation
+
+inputs:
+  api-url:
+    description: Docunest API URL
+    required: false
+    default: https://api.docunest.io
+  token:
+    description: Docunest API token
+    required: true
+  project-slug:
+    description: Project slug to publish to
+    required: true
+  version:
+    description: Version string (semver)
+    required: false
+    default: ${{ github.sha }}
+  commit-sha:
+    description: Git commit SHA
+    required: false
+    default: ${{ github.sha }}
+  scanner-type:
+    description: Type of scanner to use
+    required: false
+    default: jsdoc
+  source-dir:
+    description: Source directory to scan
+    required: false
+    default: .
+
+outputs:
+  spec-file:
+    description: Path to generated spec file
+    value: ${{ steps.generate.outputs.spec-file }}
+  portal-url:
+    description: URL to the published documentation
+    value: ${{ steps.publish.outputs.portal-url }}
+
+runs:
+  using: composite
+  steps:
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '20'
+
+    - name: Install Docunest CLI
+      run: npm install -g @docunest/cli
+      shell: bash
+
+    - name: Generate OpenAPI Spec
+      id: generate
+      run: |
+        SPEC_FILE="openapi-$(date +%s).json"
+        docunest scan "${{ inputs.source-dir }}" \
+          --output "$SPEC_FILE" \
+          --type ts,js
+        echo "spec-file=$SPEC_FILE" >> $GITHUB_OUTPUT
+        echo "Generated spec: $SPEC_FILE"
+      shell: bash
+
+    - name: Publish to Docunest
+      id: publish
+      run: |
+        URL=$(docunest publish "${{ steps.generate.outputs.spec-file }}" \
+          --api-url "${{ inputs.api-url }}" \
+          --token "${{ inputs.token }}" \
+          --project "${{ inputs.project-slug }}" \
+          --version "${{ inputs.version }}" \
+          --commit-sha "${{ inputs.commit-sha }}" \
+          2>&1 | tee /dev/stderr | grep -oP '(https?://\S+\.docunest\.io(/\S*)?|Portal URL: \K\S+)')
+        echo "portal-url=$URL" >> $GITHUB_OUTPUT
+      shell: bash
+
+branding:
+  icon: book
+  color: blue
